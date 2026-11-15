@@ -9,7 +9,8 @@
 	"remoteUser": "vscode",
 	"forwardPorts": [
 		3000,
-    52660
+    52660,
+    5173
 	],
 	"customizations": {
 	}
