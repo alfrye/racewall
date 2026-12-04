@@ -1,0 +1,51 @@
+{{define "card"}}
+<a class="card card--{{.Status}}" href="/sessions/{{.SessionKey}}">
+	<div class="card__header">
+		<span class="card__title">{{.Title}}</span>
+		<span class="badge badge--{{.Status}}">{{.Status}}</span>
+	</div>
+	<div class="card__value">{{.Value}}<span class="card__unit">{{.Unit}}</span></div>
+	<div class="card__detail">{{.Detail}}</div>
+</a>
+{{end}}
+
+{{define "driver-row"}}
+<a class="driver-row"
+	href="{{.Href}}"
+	data-driver-number="{{.DriverNumber}}"
+	data-detail-url="{{.DetailURL}}"
+	data-class="{'driver-row--selected': $selectedDriverNumber == '{{.DriverNumber}}'}"
+	data-on:click="if (evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) return; evt.preventDefault(); $selectedDriverNumber = evt.currentTarget.dataset.driverNumber; history.pushState({}, '', evt.currentTarget.href); @get(evt.currentTarget.dataset.detailUrl)">
+	{{if .AvatarURL}}<img class="driver-row__avatar" src="{{.AvatarURL}}" alt="" width="40" height="40" loading="lazy" decoding="async">{{else}}<span class="driver-row__avatar driver-row__avatar--fallback">{{.NameAcronym}}</span>{{end}}
+	<span class="driver-row__identity">
+		<span class="driver-row__name">{{.FullName}}</span>
+		<span class="driver-row__team">{{.TeamName}}</span>
+	</span>
+	<span class="driver-row__number">{{.DriverNumber}}</span>
+</a>
+{{end}}
+
+{{define "driver-detail"}}
+<article class="driver-profile"{{if .TeamColour}} style="--team: {{.TeamColour}}"{{end}}>
+	<header class="driver-profile__header">
+		{{if .AvatarURL}}<img class="driver-profile__avatar" src="{{.AvatarURL}}" alt="" width="96" height="96" decoding="async">{{else}}<span class="driver-profile__avatar driver-profile__avatar--fallback">{{.NameAcronym}}</span>{{end}}
+		<div>
+			<h2 class="driver-profile__name">{{.FullName}}</h2>
+			<p class="driver-profile__meta">{{.TeamName}} · #{{.DriverNumber}}</p>
+		</div>
+	</header>
+
+	{{if .Stats}}
+	<dl class="driver-stats">
+		{{range .Stats}}
+		<div class="driver-stat">
+			<dt class="driver-stat__label">{{.Label}}</dt>
+			<dd class="driver-stat__value">{{.Value}}</dd>
+		</div>
+		{{end}}
+	</dl>
+	{{else}}
+	<p class="driver-profile__empty">No statistics available yet.</p>
+	{{end}}
+</article>
+{{end}}

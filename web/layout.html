@@ -1,0 +1,26 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>{{.Title}}</title>
+	<link rel="stylesheet" href="/static/style.css">
+	<script type="module" src="/static/datastar.js"></script>
+</head>
+<body{{template "body-attrs" .}}>
+	<header class="topbar">
+		<a class="topbar__brand" href="/">
+			<span class="topbar__logo"></span>
+			<h1>Racewall</h1>
+		</a>
+		<div class="topbar__meta">
+			{{template "topbar-meta" .}}
+		</div>
+	</header>
+
+	<main>
+		{{template "content" .}}
+	</main>
+</body>
+</html>
+{{end}}

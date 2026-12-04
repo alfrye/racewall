@@ -1,0 +1,34 @@
+{{define "body-attrs"}} data-signals='{"selectedDriverNumber":"{{if .Selected}}{{.Selected.DriverNumber}}{{end}}"}'
+	data-on:popstate__window="const p = location.pathname.split('/'); const i = p.indexOf('drivers'); $selectedDriverNumber = i === -1 ? '' : p[i + 1]; if (i !== -1) @get('/api/sessions/' + p[i - 1] + '/drivers/' + p[i + 1])"{{end}}
+
+{{define "topbar-meta"}}
+<a class="btn btn--link" href="/">← Dashboard</a>
+{{end}}
+
+{{define "content"}}
+<header class="race-header">
+	<h2 class="race-header__title">{{.Session.CircuitShortName}}</h2>
+	<p class="race-header__meta">{{.Session.Location}} · {{.Session.SessionType}} · {{.Session.Year}}</p>
+</header>
+
+<!-- Master/detail: the full list is rendered by Go. Clicking a row swaps
+     only the detail pane with Datastar and updates the URL in place. -->
+<section class="race-detail">
+	<aside id="driver-list" class="driver-list">
+		{{range .Drivers}}
+		{{template "driver-row" .}}
+		{{else}}
+		<p class="driver-list__empty">No drivers found for this session.</p>
+		{{end}}
+	</aside>
+
+	<section id="driver-detail" class="driver-detail">
+		<p class="driver-detail__empty" data-show="$selectedDriverNumber === ''">
+			Select a driver to see their details.
+		</p>
+		<div id="driver-detail-content" data-show="$selectedDriverNumber !== ''">
+			{{if .Selected}}{{template "driver-detail" .Selected}}{{end}}
+		</div>
+	</section>
+</section>
+{{end}}

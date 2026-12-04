@@ -1,0 +1,31 @@
+{{define "body-attrs"}} data-signals='{"lastUpdate": "", "refreshCount": 0, "selectedYear": "2026"}'{{end}}
+
+{{define "topbar-meta"}}
+<span class="topbar__status" data-show="$lastUpdate !== ''">
+	Last updated&nbsp;<span data-text="$lastUpdate"></span>
+	<span data-show="$refreshCount > 0">
+		·<span data-text="$refreshCount"></span>manual refresh(es)
+	</span>
+</span>
+<button class="btn" data-on:click="@post('/api/cards/refresh')">Refresh</button>
+{{end}}
+
+{{define "content"}}
+<!-- The Go backend supplies the available seasons; Datastar patches its
+     rendered <option> markup into #year. Changing the selection
+     re-opens the cards stream with the new selectedYear signal. -->
+<div class="controls">
+	<label class="controls__label" for="year">Season</label>
+	<select id="year" class="select" data-bind="selectedYear"
+		data-init="@get('/api/years')"
+		data-on:change="@get('/api/cards/stream')">
+		<option value="">Loading years…</option>
+	</select>
+</div>
+
+<!-- On load, connect to the Go backend's SSE stream.
+     The stream patches the inner HTML of #cards with card markup. -->
+<div id="cards" class="cards" data-init="@get('/api/cards/stream')">
+	<div class="cards__loading">Connecting to backend…</div>
+</div>
+{{end}}
