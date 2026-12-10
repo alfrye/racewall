@@ -71,11 +71,10 @@ const defaultYear = "2026"
 // Replace this with whatever your backend actually produces.
 type card struct {
 	Title      string
-	Value      string
-	Unit       string
-	Detail     string
-	SessionKey int
-	Status     string // "ok", "warn" or "crit"
+	Type       string
+	Flag       string
+	Location   string
+	MeetingKey int
 }
 
 // metric is a sample backing value with jitter applied each tick.
@@ -97,6 +96,22 @@ type raceSession struct {
 	Year             int    `json:"year"`
 	SessionKey       int    `json:"session_key"`
 	SessionType      string `json:"session_type"`
+}
+type meetings struct {
+	MeetingKey       int    `json:"meeting_key"`
+	MeetingName      string `json:"meeting_name"`
+	Location         string `json:"location"`
+	CountryKey       int    `json:"country_key"`
+	CountryName      string `json:"country_name"`
+	CountryFlag      string `json:"country_flag"`
+	CircuitKey       int    `json:"circuit_key"`
+	CircuitShortName string `json:"circuit_short_name"`
+	CircuitType      string `json:"circuit_type"`
+	CircuitImage     string `json:"circuit_image"`
+	DateStart        string `json:"date_start"`
+	DateEnd          string `json:"date_end"`
+	GmtOffset        string `json:"gmt_offset"`
+	Year             int    `json:"year"`
 }
 
 type drivers struct {
@@ -191,10 +206,41 @@ func getRaceSessions(ctx context.Context, year string) ([]raceSession, error) {
 	return sessions, nil
 }
 
+func getMeetings(ctx context.Context, year string) ([]meetings, error) {
+	httpClient := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+	fmt.Printf("Getting Meetings for the year:%s\n", year)
+	apiURL := "https://api.openf1.org/v1/meetings"
+	if year != "" {
+		apiURL += "?year=" + url.QueryEscape(year)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("execute request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("f1 api returned status %d", resp.StatusCode)
+	}
+	var meetings []meetings
+	if err := json.NewDecoder(resp.Body).Decode(&meetings); err != nil {
+		return nil, fmt.Errorf("decode response: %w", err)
+	}
+
+	return meetings, nil
+}
+
 // getYears derives the distinct seasons available from the F1 API, newest
 // first, so the dropdown is entirely backed by the Go backend.
 func getYears(ctx context.Context) ([]int, error) {
-	sessions, err := getRaceSessions(ctx, "")
+	sessions, err := getMeetings(ctx, "")
 	if err != nil {
 		return nil, err
 	}
@@ -209,6 +255,7 @@ func getYears(ctx context.Context) ([]int, error) {
 	}
 	sort.Sort(sort.Reverse(sort.IntSlice(years)))
 	return years, nil
+
 }
 
 // effectiveYear falls back to the initial signal value if the client has not
@@ -220,20 +267,20 @@ func effectiveYear(year string) string {
 	return year
 }
 
-func toCard(m raceSession) card {
+func toCard(m meetings) card {
 	return card{
 		Title:      m.CircuitShortName,
-		Value:      m.Location,
-		Detail:     m.SessionType,
-		SessionKey: m.SessionKey,
-		Status:     m.Location,
+		Type:       m.CircuitType,
+		Flag:       m.CountryFlag,
+		Location:   m.CountryName,
+		MeetingKey: m.MeetingKey,
 	}
 }
 
 // renderCards renders the full grid of cards as HTML for the #cards container.
-func renderCards(raceSessions []raceSession) (string, error) {
+func renderCards(meetings []meetings) (string, error) {
 	var sb strings.Builder
-	for _, m := range raceSessions {
+	for _, m := range meetings {
 		if err := partialsTmpl.ExecuteTemplate(&sb, "card", toCard(m)); err != nil {
 			return "", err
 		}
@@ -503,7 +550,7 @@ func handleDriverFragment(w http.ResponseWriter, r *http.Request) {
 }
 
 // sendCards patches the #cards container and the client's signals.
-func sendCards(sse *datastar.ServerSentEventGenerator, metrics []raceSession) error {
+func sendCards(sse *datastar.ServerSentEventGenerator, metrics []meetings) error {
 	html, err := renderCards(metrics)
 	if err != nil {
 		return err
@@ -534,12 +581,13 @@ func handleCardsStream(w http.ResponseWriter, r *http.Request) {
 
 	sse := datastar.NewSSE(w, r)
 
-	metrics, err := getRaceSessions(r.Context(), effectiveYear(sig.SelectedYear))
+	metrics, err := getMeetings(r.Context(), effectiveYear(sig.SelectedYear))
 	if err != nil {
-		log.Printf("get race sessions: %v", err)
+		log.Printf("get meetings: %v", err)
 		return
 	}
 	if err := sendCards(sse, metrics); err != nil {
+		log.Printf("send cards: %v", err)
 		return
 	}
 
@@ -579,17 +627,78 @@ func handleCardsRefresh(w http.ResponseWriter, r *http.Request) {
 
 	sse := datastar.NewSSE(w, r)
 
-	metrics, err := getRaceSessions(r.Context(), effectiveYear(sig.SelectedYear))
+	metrics, err := getMeetings(r.Context(), effectiveYear(sig.SelectedYear))
 	if err != nil {
-		log.Printf("get race sessions: %v", err)
+		log.Printf("get meetings: %v", err)
 		return
 	}
 	if err := sendCards(sse, metrics); err != nil {
+		log.Printf("send cards: %v", err)
 		return
 	}
 	_ = sse.MarshalAndPatchSignals(map[string]any{
 		"refreshCount": sig.RefreshCount + 1,
 	})
+}
+
+// handleMeetingPage resolves a meeting key (used by the dashboard cards) to
+// that meeting's race session and redirects to the canonical session page, so
+// the driver links generated there carry a real session_key.
+func handleMeetingPage(w http.ResponseWriter, r *http.Request) {
+	meetingKey := r.PathValue("meetingKey")
+	if _, err := strconv.Atoi(meetingKey); err != nil {
+		http.Error(w, "invalid meeting key", http.StatusBadRequest)
+		return
+	}
+	session, err := fetchRaceSessionByMeetingKey(r.Context(), meetingKey)
+	if err != nil {
+		if errors.Is(err, errSessionNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		log.Printf("get race session for meeting %s: %v", meetingKey, err)
+		http.Error(w, "could not load meeting", http.StatusBadGateway)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/sessions/%d", session.SessionKey), http.StatusFound)
+}
+
+// fetchRaceSessionByMeetingKey returns the Race session for a meeting, or
+// errSessionNotFound when the meeting has no race session (e.g. pre-season
+// testing meetings, which only have practice sessions).
+func fetchRaceSessionByMeetingKey(ctx context.Context, meetingKey string) (raceSession, error) {
+	httpClient := &http.Client{Timeout: 10 * time.Second}
+	apiURL := fmt.Sprintf("https://api.openf1.org/v1/sessions?meeting_key=%s&session_name=Race", meetingKey)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	if err != nil {
+		return raceSession{}, fmt.Errorf("create request: %w", err)
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return raceSession{}, fmt.Errorf("execute request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return raceSession{}, errSessionNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		return raceSession{}, fmt.Errorf("f1 api returned status %d", resp.StatusCode)
+	}
+	var sessions []raceSession
+	if err := json.NewDecoder(resp.Body).Decode(&sessions); err != nil {
+		return raceSession{}, fmt.Errorf("decode response: %w", err)
+	}
+	if len(sessions) == 0 {
+		return raceSession{}, errSessionNotFound
+	}
+	session := sessions[0]
+	sessionCacheMu.Lock()
+	sessionCache[strconv.Itoa(session.SessionKey)] = cachedSession{
+		value:   session,
+		expires: time.Now().Add(openF1CacheTTL),
+	}
+	sessionCacheMu.Unlock()
+	return session, nil
 }
 
 func handleIndex(w http.ResponseWriter, r *http.Request) {
@@ -713,6 +822,7 @@ func main() {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /{$}", handleIndex)
+	mux.HandleFunc("GET /meetings/{meetingKey}", handleMeetingPage)
 	mux.HandleFunc("GET /sessions/{sessionKey}", handleSessionPage)
 	mux.HandleFunc("GET /sessions/{sessionKey}/drivers/{driverNumber}", handleSessionPage)
 	mux.HandleFunc("GET /api/sessions/{sessionKey}/drivers/{driverNumber}", handleDriverFragment)

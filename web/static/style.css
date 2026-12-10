@@ -178,6 +178,11 @@ main {
 	letter-spacing: 0.06em;
 }
 
+.card__flag {
+	border-radius: 3px;
+	object-fit: cover;
+}
+
 .badge {
 	font-size: 0.65rem;
 	font-weight: 700;

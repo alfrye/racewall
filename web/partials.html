@@ -1,11 +1,11 @@
 {{define "card"}}
-<a class="card card--{{.Status}}" href="/sessions/{{.SessionKey}}">
+<a class="card" href="/meetings/{{.MeetingKey}}">
 	<div class="card__header">
 		<span class="card__title">{{.Title}}</span>
-		<span class="badge badge--{{.Status}}">{{.Status}}</span>
+		{{if .Flag}}<img class="card__flag" src="{{.Flag}}" alt="" width="28" height="20" loading="lazy" decoding="async">{{end}}
 	</div>
-	<div class="card__value">{{.Value}}<span class="card__unit">{{.Unit}}</span></div>
-	<div class="card__detail">{{.Detail}}</div>
+	<div class="card__value">{{.Location}}</div>
+	{{if .Type}}<div class="card__detail">{{.Type}}</div>{{end}}
 </a>
 {{end}}
 
